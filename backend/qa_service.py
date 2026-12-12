@@ -13,7 +13,7 @@ import re
 from datetime import timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -87,12 +87,12 @@ def start_run(db: Session, user: User, project: Project, assessment: RiskAssessm
         raise HTTPException(409, "The Test Library is empty. Upload Playwright specs or a Postman collection first")
     busy = db.scalar(select(TestRun.id).where(TestRun.project_id == project.id, TestRun.status == "running"))
     if busy:
-        raise HTTPException(409, "A run is already in progress for this project. Wait for it to finish")
+        raise HTTPException(409, f"Run #{busy} is already in progress for this project. Wait for it to finish")
     run = TestRun(project_id=project.id, repo=project.repo, pr_number=assessment.pr_number, head_sha=assessment.head_sha,
                   risk_label=assessment.risk_label, module=assessment.module, triggered_by=user.id,
                   staging_url=ex.clean_staging(project.staging_url), status="running", step="Starting",
                   selection=json.dumps({"modules": loads(assessment.modules_touched, []) or
-                                                   ([assessment.module] if assessment.module else []), "author": assessment.author}))
+                                                   ([assessment.module] if assessment.module else [])}))
     db.add(run)
     db.flush()
     log_decision(db, user.id, project.id, "run_start", run.id, "approved")
@@ -184,7 +184,8 @@ async def execute_run(run_id: int) -> None:
             return []
 
         if to_run or collection:
-            results, _, problems = await supervise("test", work, check, f"{run.repo}#{run.pr_number}")
+            # Tests that hit the time limit would hit it again, so that is not tried three times
+            results, _, problems = await supervise("test", work, check, f"{run.repo}#{run.pr_number}", stop_on=(ex.TimeLimit,))
             if results is None:
                 raise ex.RunError("The tests could not be run: " + "; ".join(problems)[:500])
         else:
@@ -275,7 +276,6 @@ async def draft_ticket(result_id: int, files: list[dict], explain: bool = True) 
         for e in evidence:
             path = ex.evidence_file(e.file_path)
             logs += (path.read_text(encoding="utf-8", errors="replace")[:1500] + "\n") if path else ""
-        author = loads(run.selection, {}).get("author")
         title, error = result.title, result.error_message or ""
 
     answer, problems = None, ["not explained, the per run limit was reached"]
@@ -294,7 +294,7 @@ async def draft_ticket(result_id: int, files: list[dict], explain: bool = True) 
             root_cause=(answer or {}).get("likely_cause") or
                        "The Report Agent could not explain this failure, so read the error and logs before filing. "
                        f"Reason: {'; '.join(problems)[:300]}",
-            priority=PRIORITY.get(run.risk_label or "", "Medium"), assignee=author,
+            priority=PRIORITY.get(run.risk_label or "", "Medium"),
             flagged=answer is None,
             model_used=(answer or {}).get("model")))
         db.commit()
@@ -404,15 +404,30 @@ def _iso(at):
 
 
 def run_json(db: Session, run: TestRun) -> dict:
-    rows = db.execute(select(TestResult.outcome, TestResult.retried).where(TestResult.run_id == run.id)).all()
-    counts = {o: sum(1 for r in rows if r.outcome == o) for o in ("passed", "real_bug", "temporary_error", "deployment_pending", "skipped")}
-    starter = db.get(User, run.triggered_by)
+    return runs_json(db, [run])[0]
+
+
+def runs_json(db: Session, runs: list[TestRun]) -> list[dict]:
+    """Every run with its counts, in two queries however many runs there are. The database can be far away, so one
+    query per run made the list take seconds."""
+    rows: dict[int, list] = {r.id: [] for r in runs}
+    if not runs:
+        return []
+    for row in db.execute(select(TestResult.run_id, TestResult.outcome, TestResult.retried, func.count().label("n"))
+                          .where(TestResult.run_id.in_(rows)).group_by(TestResult.run_id, TestResult.outcome, TestResult.retried)):
+        rows[row.run_id].append(row)
+    people = {u.id: u for u in db.scalars(select(User).where(User.id.in_({r.triggered_by for r in runs})))}
+    return [_run_json(r, rows[r.id], people.get(r.triggered_by)) for r in runs]
+
+
+def _run_json(run: TestRun, rows: list, starter: User | None) -> dict:
+    counts = {o: sum(r.n for r in rows if r.outcome == o) for o in ("passed", "real_bug", "temporary_error", "deployment_pending", "skipped")}
     return {"id": run.id, "pr_number": run.pr_number, "head_sha": run.head_sha, "risk_label": run.risk_label,
             "module": run.module, "status": run.status, "step": run.step, "error": run.error,
             "staging_url": run.staging_url, "selection": loads(run.selection, {}),
             "started_by": starter.name or starter.github_login if starter else None,
             "started_at": _iso(run.started_at), "ended_at": _iso(run.ended_at),
-            "counts": {**counts, "total": len(rows), "retried": sum(1 for r in rows if r.retried)}}
+            "counts": {**counts, "total": sum(r.n for r in rows), "retried": sum(r.n for r in rows if r.retried)}}
 
 
 def result_json(r: TestResult, evidence: list[Evidence]) -> dict:
@@ -430,6 +445,6 @@ def ticket_json(db: Session, t: DraftTicket) -> dict:
     result = db.get(TestResult, t.result_id)
     return {"id": t.id, "result_id": t.result_id, "run_id": result.run_id if result else None,
             "test": result.title if result else None, "title": t.title, "steps": t.steps.splitlines(),
-            "root_cause": t.root_cause, "priority": t.priority, "assignee": t.assignee,
+            "root_cause": t.root_cause, "priority": t.priority,
             "status": t.status, "flagged": t.flagged, "jira_key": t.jira_key, "jira_url": t.jira_url, "error": t.error,
             "model_used": t.model_used, "created_at": _iso(t.created_at), "filed_at": _iso(t.filed_at)}

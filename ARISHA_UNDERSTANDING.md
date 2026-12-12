@@ -176,7 +176,7 @@ score = size points + past bug points + sensitive code points
 
 **Low** is 3 or less, **Medium** is 4 to 6, and **High** is 7 or more. Then the label can be **raised, but never lowered**:
 
-- Security or payment code is at least High.
+- Security or payment code is at least High. If only comments, blank lines or spacing changed in the file, it doesn't count.
 - User, data or config code is at least Medium.
 - 10 or more files and 500 or more lines is High.
 - The build or tests fail on the commit (CI) is High.

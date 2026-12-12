@@ -3,7 +3,9 @@
 score  = size points + defect history points + sensitive area points
 label  = Low (<=3), Medium (4-6), High (>=7), then raised by minimum labels:
          sensitive security/payment code -> at least High, sensitive data/config code -> at least Medium,
-         a very large change -> High."""
+         a very large change -> High.
+         A file where only comments, blank lines or spacing changed is not sensitive, whatever it is called, and
+         words in the text of a web page raise the label to Medium at most."""
 import os
 import re
 
@@ -61,23 +63,78 @@ def defect_points(defects: int) -> int:
     return 0 if defects <= 0 else 3 if defects >= 10 else 2 if defects >= 4 else 1
 
 
+# How a whole-line comment starts, per file type. A type that is not listed has none, so every line counts as code.
+COMMENTS = {**dict.fromkeys(("py", "rb", "sh", "yml", "yaml", "toml"), "#"),
+            **dict.fromkeys(("js", "jsx", "ts", "tsx", "mjs", "cjs", "java", "kt", "go", "cs", "php", "swift", "rs", "c", "cpp", "h"), "//")}
+INDENT_MATTERS = {"py", "yml", "yaml"}  # moving a line in or out changes what it does
+PAGE_FILES = {"html", "htm", "css", "scss", "less", "svg"}  # mostly text and looks, not logic
+
+
+def _kind(path: str) -> str:
+    return path.rsplit("/", 1)[-1].rsplit(".", 1)[-1].lower()
+
+
+def code_changes(path: str, patch: str) -> list[str]:
+    """The changed lines of a patch that can change what the code does: no blank lines, no comment lines, and no line
+    that was only spaced differently. Anything unclear counts as code, so a real change is never overlooked."""
+    kind = _kind(path)
+    mark = COMMENTS.get(kind)
+
+    def counts(line: str) -> bool:
+        text = line.strip()
+        return bool(text) and not (mark and text.startswith(mark) and not text.startswith(("#!", "//go:")))
+
+    def spacing(line: str) -> str:
+        words = " ".join(line.split())
+        return line[:len(line) - len(line.lstrip())] + words if kind in INDENT_MATTERS else words
+
+    found, removed, added = [], [], []
+
+    def close_block() -> None:
+        if [spacing(x) for x in removed] != [spacing(x) for x in added]:
+            found.extend(removed + added)
+        removed.clear()
+        added.clear()
+
+    for line in patch.splitlines():
+        if line.startswith(("--- ", "+++ ")):  # the file header
+            continue
+        if line[:1] == "-":
+            if added:  # removed lines come first in a block, so this starts a new one
+                close_block()
+            if counts(line[1:]):
+                removed.append(line[1:])
+        elif line[:1] == "+":
+            if counts(line[1:]):
+                added.append(line[1:])
+        elif not line.startswith("\\"):  # "\ No newline at end of file" belongs to the block
+            close_block()
+    close_block()
+    return found
+
+
 def sensitivity(files: list[dict]) -> dict:
     """Looks at changed file paths, and at the changed lines for security or payment words.
-    Test and doc files are ignored. Returns {"level": high|medium|none, "reasons": [...]}."""
+    Test and doc files are ignored, and so are files where only comments, blank lines or spacing changed.
+    Returns {"level": high|medium|none, "reasons": [...]}."""
     high_w, med_w = HIGH_WORDS | _extra("HIGH_RISK_KEYWORDS"), MEDIUM_WORDS | _extra("MEDIUM_RISK_KEYWORDS")
     high, medium = [], []
     for f in files:
         path = f["filename"]
         if is_test_or_doc(path):
             continue
+        patch = f.get("patch") or ""
+        code = code_changes(path, patch)
+        if patch.strip() and not code:  # without a patch (a binary, huge or moved file) the change is unknown, so the name decides
+            continue
         toks = tokens(path)
         if toks & high_w:
             high.append(f"{path} ({', '.join(sorted(toks & high_w))})")
             continue
-        changed = " ".join(l[1:] for l in (f.get("patch") or "").splitlines()
-                           if l[:1] in "+-" and not l.startswith(("+++", "---")))
-        hits = tokens(changed) & high_w
-        if len(hits) >= 2:                      # two different sensitive words in the changed code
+        hits = tokens(" ".join(code)) & high_w
+        if len(hits) >= 2 and _kind(path) in PAGE_FILES:
+            medium.append(f"{path} (page mentions {', '.join(sorted(hits)[:4])})")
+        elif len(hits) >= 2:                    # two different sensitive words in the changed code
             high.append(f"{path} (code mentions {', '.join(sorted(hits)[:4])})")
         elif toks & med_w:
             medium.append(f"{path} ({', '.join(sorted(toks & med_w))})")

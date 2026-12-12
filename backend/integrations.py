@@ -135,12 +135,17 @@ def github_access_token(db: Session, user: User) -> str:
 
 
 def list_repos(token: str) -> list[str]:
-    """Repositories the user can administer, since creating a webhook needs admin access."""
-    repos = _ok(_call(
-        "GET", "https://api.github.com/user/repos", headers=_gh(token),
-        params={"per_page": 100, "sort": "updated", "affiliation": "owner,collaborator,organization_member"},
-    ), "Listing repositories")
-    return [r["full_name"] for r in repos if (r.get("permissions") or {}).get("admin")]
+    """Every repository the user can administer, since creating a webhook needs admin access. Most recently updated first."""
+    names: dict[str, None] = {}  # a repository updated between two pages can come twice
+    for page in range(1, 101):  # GitHub gives at most 100 to a page. 100 pages is a safety stop, not a real limit
+        repos = _ok(_call(
+            "GET", "https://api.github.com/user/repos", headers=_gh(token),
+            params={"per_page": 100, "page": page, "sort": "updated", "affiliation": "owner,collaborator,organization_member"},
+        ), "Listing repositories")
+        names.update((r["full_name"], None) for r in repos if (r.get("permissions") or {}).get("admin"))
+        if len(repos) < 100:
+            break
+    return list(names)
 
 
 def ensure_webhook(token: str, repo: str) -> int:

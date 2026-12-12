@@ -26,7 +26,7 @@ class MessageTests(unittest.TestCase):
             ("service.delivery", (("action", "opened"),)): "New pull request received from GitHub",
             ("run.start", ()): "Manager agent started",
             ("github.pr_read", (("files", 3),)): "reading the changes (3 files)",
-            ("rules.scored", (("risk_label", "High"), ("score", 7))): "scored it High (7 points)",
+            ("rules.scored", (("risk_label", "High"), ("score", 7))): "Risk rules scored it High",
             ("analysis.model_called", (("model", "groq/x"),)): "asking the AI model (groq/x)",
             ("manager.validated", (("accepted", True), ("attempt", 1))): "Manager agent verified the output",
             ("manager.validated", (("accepted", False), ("attempt", 1))): "rejected the output (attempt 1 of 3)",
@@ -103,7 +103,7 @@ class SocketTests(AnalysisTestCase):
             trace("rules.scored", f"{REPO}#5", risk_label="Medium", score=4)
             first, second = ws.receive_json(), ws.receive_json()
         self.assertEqual((first["pr"], first["event"]), (5, "run.start"))
-        self.assertEqual(second["text"], "Risk rules scored it Medium (4 points)")
+        self.assertEqual(second["text"], "Risk rules scored it Medium")
         self.assertEqual(first["repo"], REPO)
 
     def test_a_page_opened_during_a_run_gets_the_earlier_steps(self):

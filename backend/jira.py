@@ -37,7 +37,6 @@ def describe(ticket, test_title: str, error: str, pr: str, risk: str | None) -> 
         ("heading", "Likely cause"), ("paragraph", ticket.root_cause),
         ("heading", "Steps to reproduce"), ("paragraph", steps),
         ("heading", "Error"), ("code", error[:5000]),
-        ("heading", "Suggested assignee"), ("paragraph", ticket.assignee or "not suggested"),
         ("paragraph", "Secrets such as keys, tokens and passwords were removed from this text and the attached logs. "
                       "The browser trace is kept in Verixa and not attached, because it records everything the browser sent."),
     ])

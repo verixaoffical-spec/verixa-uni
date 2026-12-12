@@ -5,11 +5,12 @@ Run:  .\\.venv\\Scripts\\python.exe -m unittest tests.test_qa_flow
 """
 import json
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from backend import execution as ex
 from backend import qa_api
@@ -122,8 +123,8 @@ class RunNowTests(QaTestCase):
         self.assertEqual({e["type"] for e in bug["evidence"]}, {"console_log"})
         # Report Agent: one draft for the one real bug, nothing filed
         [ticket] = detail["tickets"]
-        self.assertEqual((ticket["status"], ticket["priority"], ticket["assignee"], ticket["flagged"]),
-                         ("Drafted", "Medium", "octocat", False))
+        self.assertEqual((ticket["status"], ticket["priority"], ticket["flagged"]), ("Drafted", "Medium", False))
+        self.assertNotIn("assignee", ticket)
         self.assertEqual(ticket["root_cause"], EXPLAIN["likely_cause"])
         # Test Agent: cart is covered by cart.spec.ts, wishlist is not, so one draft
         [draft] = detail["drafts"]
@@ -242,6 +243,22 @@ class RunNowTests(QaTestCase):
         self.assertEqual(run["status"], "failed")
         self.assertEqual(self.fake["pw"].call_count, 3)
 
+    def test_the_time_limit_is_not_tried_again(self):
+        self.fake["pw"].side_effect = ex.TimeLimit("The Playwright tests did not finish within 10 minutes, so they were stopped")
+        run = self.start(self.ready())["run"]
+        self.assertEqual((run["status"], self.fake["pw"].call_count), ("failed", 1))
+        self.assertIn("within 10 minutes", run["error"])
+
+    def test_a_second_run_names_the_one_in_progress(self):
+        aid = self.ready()
+        self.start(aid)
+        with SessionLocal() as db:
+            db.get(TestRun, 1).status = "running"
+            db.commit()
+        res = self.client.post("/api/runs", json={"assessment_id": aid})
+        self.assertEqual(res.status_code, 409)
+        self.assertIn("Run #1 is already in progress", res.json()["detail"])
+
     def test_a_restart_marks_running_runs_failed(self):
         from backend.qa_service import recover_runs
         self.ready()
@@ -251,6 +268,60 @@ class RunNowTests(QaTestCase):
             db.commit()
         recover_runs()
         self.assertEqual(row(TestRun).status, "failed")
+
+
+class RunListTests(QaTestCase):
+    def setUp(self):
+        super().setUp()
+        self.ready()
+        with SessionLocal() as db:
+            project = db.scalar(select(Project))
+            for pr, label, module, day in ((5, "High", "login", 1), (6, "Low", "docs", 2), (71, "High", "pay_ments", 3), (8, None, None, 4)):
+                run = TestRun(project_id=project.id, repo="r/r", pr_number=pr, risk_label=label, module=module, triggered_by=project.user_id,
+                              staging_url=STAGING, status="finished", started_at=datetime(2026, 12, day, 12, tzinfo=timezone.utc))
+                db.add(run)
+                db.flush()
+                db.add_all([TestResult(run_id=run.id, kind="newman", file="f", title="t", outcome="passed", retried=n == 0) for n in range(pr)])
+            db.commit()
+
+    def prs(self, **params):
+        res = self.client.get("/api/runs", params=params)
+        self.assertEqual(res.status_code, 200, res.text)
+        return [r["pr_number"] for r in res.json()["items"]]
+
+    def test_filters_and_order(self):
+        for params, expected in (
+            ({}, [8, 71, 6, 5]), ({"order": "oldest"}, [5, 6, 71, 8]), ({"risk": "High"}, [71, 5]),
+            ({"risk": "High", "order": "oldest"}, [5, 71]), ({"started_from": "2026-12-02T00:00:00Z"}, [8, 71, 6]),
+            ({"started_from": "2026-12-02T00:00:00Z", "started_before": "2026-12-03T00:00:00Z"}, [6]),
+            ({"started_before": "2026-12-01T17:30:00+05:00"}, [5]),  # 12:30 UTC
+            ({"q": "#71"}, [71]), ({"q": "LOGIN high"}, [5]), ({"q": "pr #6"}, [6]), ({"q": "run #1"}, [5]),
+            ({"q": "pay_"}, [71]), ({"q": "%"}, []), ({"q": "nothing"}, []), ({"q": "\x00"}, [8, 71, 6, 5]),
+        ):
+            with self.subTest(params):
+                self.assertEqual(self.prs(**params), expected)
+
+    def test_total_counts_runs_beyond_the_page(self):
+        body = self.client.get("/api/runs", params={"limit": 1, "risk": "High"}).json()
+        self.assertEqual((len(body["items"]), body["total"]), (1, 2))
+        self.assertEqual((body["items"][0]["counts"]["passed"], body["items"][0]["counts"]["retried"]), (71, 1))
+
+    def test_bad_filters_are_refused(self):
+        for params in ({"risk": "high' OR 1=1"}, {"order": "random"}, {"started_from": "yesterday"}, {"q": "x" * 101},
+                       {"started_from": "0001-01-01T00:00:00+05:00"}):
+            with self.subTest(params):
+                self.assertEqual(self.client.get("/api/runs", params=params).status_code, 422)
+
+    def test_the_list_takes_the_same_number_of_queries_for_any_number_of_runs(self):
+        seen = []
+        listen = lambda conn, cursor, statement, *rest: seen.append(statement)  # noqa: E731
+        event.listen(engine, "before_cursor_execute", listen)
+        self.addCleanup(event.remove, engine, "before_cursor_execute", listen)
+        self.client.get("/api/runs", params={"limit": 1})
+        one = len(seen)
+        seen.clear()
+        self.client.get("/api/runs", params={"limit": 4})
+        self.assertLessEqual(len(seen), one)
 
 
 class StagingTests(QaTestCase):

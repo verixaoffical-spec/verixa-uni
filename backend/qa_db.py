@@ -86,7 +86,7 @@ class DraftTicket(Base):
     steps: Mapped[str] = mapped_column(Text)
     root_cause: Mapped[str] = mapped_column(Text)
     priority: Mapped[str] = mapped_column(String(10))
-    assignee: Mapped[str | None] = mapped_column(String(100))
+    assignee: Mapped[str | None] = mapped_column(String(100))  # no longer used; kept so existing databases need no change
     status: Mapped[str] = mapped_column(String(10), default="Drafted")
     flagged: Mapped[bool] = mapped_column(Boolean, default=False)  # the Manager could not accept the agent's text
     model_used: Mapped[str | None] = mapped_column(String(120))

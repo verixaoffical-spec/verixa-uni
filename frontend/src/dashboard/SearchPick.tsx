@@ -11,7 +11,7 @@ interface Props {
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
-  noun: string;  // "repository", used in "No repository matches ..."
+  noun: string;  // "repository", used in "No repository found"
 }
 
 export default function SearchPick({ label, options, value, onChange, placeholder, noun }: Props) {
@@ -101,7 +101,7 @@ export default function SearchPick({ label, options, value, onChange, placeholde
               ))}
             </ul>
           ) : (
-            <p className="pick-none">No {noun} matches "{query}"</p>
+            <p className="pick-none">No {noun} found</p>
           )}
         </div>
       )}

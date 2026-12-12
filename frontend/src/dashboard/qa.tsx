@@ -165,14 +165,11 @@ export function TicketEditor({ ticket, onChange }: { ticket: Ticket; onChange: (
       <label className="field">Steps to reproduce, one per line
         <textarea value={steps} onChange={e => setSteps(e.target.value)} rows={4} disabled={!open || !!busy} />
       </label>
-      <div className="qrow">
-        <label className="field">Priority
-          <select value={priority} onChange={e => setPriority(e.target.value as Ticket['priority'])} disabled={!open || !!busy}>
-            <option>High</option><option>Medium</option><option>Low</option>
-          </select>
-        </label>
-        <div className="field">Suggested assignee<div className="qvalue">{ticket.assignee || 'none'}</div></div>
-      </div>
+      <label className="field">Priority
+        <select value={priority} onChange={e => setPriority(e.target.value as Ticket['priority'])} disabled={!open || !!busy}>
+          <option>High</option><option>Medium</option><option>Low</option>
+        </select>
+      </label>
       {open && (
         <div className="qactions">
           {problem && <span className="qmuted">{problem}</span>}

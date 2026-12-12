@@ -81,7 +81,9 @@ test.describe('showing what the agents saved', () => {
     const detail = detailOf(page, 1);
     await expect(rowOf(page, 1).locator('.rbadge')).toHaveText('High');
     await expect(detail.getByText('Why this label')).toBeVisible();
-    await expect(detail.getByText('size: 3 file(s), 160 lines changed (3 pts)')).toBeVisible();
+    await expect(detail.getByText('size: 3 file(s), 160 lines changed', { exact: true })).toBeVisible();
+    await expect(detail.getByText('result: Medium, raised to High', { exact: true })).toBeVisible();
+    await expect(detail.getByText(/\bpts\b|\bscore \d/)).toHaveCount(0);  // the score stays in the backend
     await expect(detail.getByText('Agent reasoning')).toBeVisible();
     await expect(detail.getByText('charge succeeds with a valid card')).toBeVisible();
     await expect(detail.getByText('explained by demo')).toBeVisible();

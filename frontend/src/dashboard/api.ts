@@ -116,7 +116,7 @@ export const api = {
   applyLibrary: (body: ReturnType<typeof applyRequest>) => request<unknown>('/api/library/apply', body),
 
   // Risk Analysis. The feed is polled while anything is still being scored.
-  riskFeed: () => request<RiskFeed>('/api/analysis/pull-requests'),
+  riskFeed: () => request<RiskFeed>('/api/analysis/pull-requests?limit=200'),
   // Scores a pull request now instead of waiting for GitHub. Runs the agent and answers when done,
   // so it can take as long as the model chain takes.
   analysePr: (prNumber: number) => request<Assessment>('/api/analysis/analyse', { pr_number: prNumber }),
@@ -243,7 +243,6 @@ export interface Ticket {
   steps: string[];
   root_cause: string;
   priority: 'High' | 'Medium' | 'Low';
-  assignee: string | null;
   status: 'Drafted' | 'Filed' | 'Rejected';
   flagged: boolean;
   jira_key: string | null;
@@ -257,10 +256,27 @@ export interface Ticket {
 export interface Draft { id: number; run_id: number; module: string; file_name: string; code: string; status: 'Drafted' | 'Approved' | 'Rejected'; model_used: string | null; created_at: string | null }
 export interface RunDetail { run: Run; results: Result[]; tickets: Ticket[]; drafts: Draft[] }
 
+export interface RunFilters { q: string; risk: RiskLabel | ''; order: 'newest' | 'oldest'; from: string; to: string }  // from and to: 2026-12-31
+
+// The days are the user's own days, so they are turned into exact moments here
+function runQuery(f: RunFilters): string {
+  const day = (text: string, plus: number) => {
+    const at = new Date(`${text}T00:00:00`);
+    at.setDate(at.getDate() + plus);
+    return isNaN(at.getTime()) ? '' : at.toISOString();
+  };
+  const query = new URLSearchParams({ limit: '200', order: f.order });
+  if (f.q.trim()) query.set('q', f.q.trim());
+  if (f.risk) query.set('risk', f.risk);
+  if (f.from && day(f.from, 0)) query.set('started_from', day(f.from, 0));
+  if (f.to && day(f.to, 1)) query.set('started_before', day(f.to, 1));
+  return query.toString();
+}
+
 export const qa = {
   saveStaging: (url: string) => request<{ staging_url: string; reachable: boolean }>('/api/project/staging', { url }),
   runNow: (assessmentId: number) => request<Run>('/api/runs', { assessment_id: assessmentId }),
-  runs: () => request<{ items: Run[]; staging_url: string | null }>('/api/runs'),
+  runs: (filters: RunFilters) => request<{ items: Run[]; total: number; staging_url: string | null }>(`/api/runs?${runQuery(filters)}`),
   run: (id: number) => request<RunDetail>(`/api/runs/${id}`),
   evidenceUrl: (id: number) => `/api/evidence/${id}`,
   decideDraft: (id: number, approve: boolean) => request<Draft>(`/api/drafts/${id}/decision`, { approve }),

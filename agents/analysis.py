@@ -168,7 +168,7 @@ the named files and on what changing or moving exactly those files can break.
 """
     text = f"""You are the Analysis Agent in Verixa. The risk label was already decided by rules and is final.
 Do not change it. Explain what the rules found and write the test areas for this pull request. Describe the risk
-honestly: never call a change harmless or minimal risk to fit the label. If you believe the label is too low or too
+honestly: never call a change harmless or minimal risk to fit the label. Never mention the score or points. If you believe the label is too low or too
 high, say so in "concern", with the changed line that shows it. Leave "concern" empty when you agree.
 
 Risk label (final): {f['risk_label']}

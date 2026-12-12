@@ -45,6 +45,10 @@ class RunError(Exception):
     """The run cannot go on, with a message for the tester."""
 
 
+class TimeLimit(RunError):
+    """The tests were stopped by RUN_TIMEOUT_SECONDS. Trying again would only wait as long again."""
+
+
 # ---------- the staging address (Req 4.4, BR8) ----------
 
 def staging_problem(url: str) -> str | None:
@@ -179,8 +183,10 @@ def write_playwright(folder: Path, staging: str, specs: dict[str, str]) -> None:
     config = {
         "testDir": "./specs", "outputDir": "./output", "timeout": settings.test_timeout_ms,
         "retries": 1,  # a failure gets one more attempt, so a temporary error is retried once (Req 4.7)
-        "workers": 2, "reporter": [["json", {"outputFile": "report.json"}]],
+        "workers": max(1, min(settings.test_workers, os.cpu_count() or 1)), "reporter": [["json", {"outputFile": "report.json"}]],
         "use": {"baseURL": staging, "headless": True, "screenshot": "only-on-failure",
+                # a button that is not there fails after this, instead of using up the whole time of the test
+                "actionTimeout": settings.action_timeout_ms,
                 # a failure is always tried again, so recording only that second try keeps passing tests fast
                 "trace": "on-first-retry"},
     }
@@ -194,7 +200,7 @@ def run_playwright(folder: Path) -> dict:
                          settings.run_timeout_seconds)
     report = folder / "report.json"
     if code is None:
-        raise RunError("The Playwright tests did not finish within the time limit")
+        raise TimeLimit(f"The Playwright tests did not finish within {settings.run_timeout_seconds / 60:g} minutes, so they were stopped")
     if not report.exists():
         raise RunError("Playwright did not produce a report: " + hide_secrets(out[-600:])[0])
     return json.loads(report.read_text(encoding="utf-8"))
@@ -206,7 +212,7 @@ def run_newman(folder: Path, staging: str, collection_text: str, name: str = "ne
             "--reporter-json-export", name, "--timeout-request", str(settings.test_timeout_ms), "--disable-unicode"]
     code, out = run_node(args, folder, settings.run_timeout_seconds)
     if code is None:
-        raise RunError("The Newman API tests did not finish within the time limit")
+        raise TimeLimit(f"The Newman API tests did not finish within {settings.run_timeout_seconds / 60:g} minutes, so they were stopped")
     report = folder / name
     if not report.exists():
         raise RunError("Newman did not produce a report: " + hide_secrets(out[-600:])[0])

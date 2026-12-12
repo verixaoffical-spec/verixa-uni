@@ -3,6 +3,7 @@ import { CollectionCard, RejectedCard, SpecCard } from './FileCards';
 import ChangesPanel from './ChangesPanel';
 import DropZone from './DropZone';
 import { icons } from './icons';
+import SearchBar, { found } from './SearchBar';
 import { Chip, hookLabel, type HookState, type Link } from './connection';
 import { isMac, plural } from './format';
 import { collectionStatus, specStatus, type Kind } from './library';
@@ -22,6 +23,7 @@ const COLLECTION_ACCEPT = '.json,application/json';
 export default function LibraryView({ hidden, link, hook, library, onGoConnect }: Props) {
   const [tab, setTab] = useState<Kind>('pw');
   const [replacing, setReplacing] = useState<{ kind: Kind; name: string } | null>(null);
+  const [search, setSearch] = useState('');
   const specInput = useRef<HTMLInputElement>(null);
   const collectionInput = useRef<HTMLInputElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
@@ -67,6 +69,7 @@ export default function LibraryView({ hidden, link, hook, library, onGoConnect }
 
   const liveSpecs = lib.specs.filter(s => !s.removed);
   const testCount = liveSpecs.reduce((n, s) => n + s.tests.length, 0);
+  const shownSpecs = lib.specs.filter(s => found(search, s.name, ...s.tests.map(t => t.title)));
   const hasCollection = !!lib.collection && !lib.collection.removed;
   const rejected = (kind: Kind) => lib.rejected.filter(r => r.kind === kind);
   const rejectedCards = (kind: Kind) => rejected(kind).map(r => (
@@ -126,8 +129,15 @@ export default function LibraryView({ hidden, link, hook, library, onGoConnect }
                       rules={['.spec.ts only', '500 KB per file', 'Up to 50 files']} />
             {steps(!lib.specs.length, 'Add your files')}
             {rejectedCards('pw')}
+            {lib.specs.length > 0 && (
+              <div className="qtools">
+                <SearchBar label="Search specs" placeholder="Search by file name or test title" value={search} onChange={setSearch} />
+                {search.trim() && <span className="qmuted" role="status">{shownSpecs.length} of {plural(lib.specs.length, 'file')} shown</span>}
+              </div>
+            )}
             {lib.specs.length > 0 && <p className="sumline">{plural(liveSpecs.length, 'file')}, {plural(testCount, 'test')} found</p>}
-            {lib.specs.map(s => (
+            {lib.specs.length > 0 && !shownSpecs.length && <div className="empty"><b>No test found</b>Nothing matches "{search.trim()}".</div>}
+            {shownSpecs.map(s => (
               <SpecCard key={s.name} spec={s} status={specStatus(lib, s)} library={library} onReplace={() => startReplace('pw', s.name)} />
             ))}
           </div>

@@ -74,7 +74,7 @@ def describe(line: dict) -> dict | None:
         else:
             text = "CI result updated"
     elif e == "rules.scored":
-        text = f"Risk rules scored it {f.get('risk_label')} ({f.get('score')} points)"
+        text = f"Risk rules scored it {f.get('risk_label')}"  # the score itself is not shown to the user
     elif e == "analysis.model_called":
         text = f"Analysis agent is asking the AI model ({f.get('model')}) to explain the risk"
     elif e == "analysis.model_failed":

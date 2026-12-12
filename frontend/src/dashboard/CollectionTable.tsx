@@ -5,12 +5,14 @@ import { METHODS } from './validation';
 import type { NewRequest } from './editing';
 import type { CollectionItem } from './library';
 import type { LibraryActions } from './useLibrary';
+import SearchBar, { found } from './SearchBar';
 
 const EMPTY_ROW: NewRequest = { folder: '', method: 'GET', name: '', url: '', status: '200' };
 
 // The requests of the Postman collection, as an editable table. Every edit rewrites the collection JSON.
 export default function CollectionTable({ collection, library }: { collection: CollectionItem; library: LibraryActions }) {
   const [draft, setDraft] = useState<NewRequest>(EMPTY_ROW);
+  const [search, setSearch] = useState('');
   const nameRef = useRef<HTMLInputElement>(null);
   const setField = (field: keyof NewRequest, value: string) => setDraft(d => ({ ...d, [field]: value }));
 
@@ -27,6 +29,9 @@ export default function CollectionTable({ collection, library }: { collection: C
 
   return (
     <>
+      <div className="qtools" style={{ margin: '0 14px 12px' }}>
+        <SearchBar label="Search requests" placeholder="Search by name, URL, method or folder" value={search} onChange={setSearch} />
+      </div>
       <div className="tablewrap">
         <table className="grid cols-pm">
           <thead>
@@ -36,7 +41,7 @@ export default function CollectionTable({ collection, library }: { collection: C
             </tr>
           </thead>
           <tbody>
-            {collection.requests.map((r, i) => (
+            {collection.requests.map((r, i) => found(search, r.name, r.url, r.method, r.folder) && (
               <tr key={i}>
                 <td className="num">{i + 1}</td>
                 <td className="fold">

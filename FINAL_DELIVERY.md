@@ -4,7 +4,7 @@
 > Regression Comparison and Risk Trends, UC8 to UC11) are not in this branch. They are added on top of it in the
 > branch `verixa-fyp2`. Where this file mentions them, it describes `verixa-fyp2`.
 >
-> Tests on this branch: 505 Python tests pass; the browser suites give 157 passed and 1 skipped on purpose;
+> Tests on this branch: 519 Python tests pass; the browser suites give 157 passed and 1 skipped on purpose;
 > `tests/e2e/inputs.spec.ts` checks 54 inputs.
 
 All eleven use cases of the SRS (version 1.1) are built and tested. UC1 to UC3 were done before. This delivery adds
@@ -49,7 +49,7 @@ Nothing reaches Jira until the tester presses "Approve and file in Jira" (BR2).
 | TBD3 retries | 3, set by `AGENT_MAX_ATTEMPTS`. The same limit for every agent |
 | TBD5 still failing after the retry | A temporary error stays a temporary error. It gets no ticket |
 | TBD6 approved drafted test | It is added to the Test Library and runs on the next Run Now |
-| TBD7 editing the ticket | The tester can edit title, likely cause, steps and priority. Priority starts from the risk label, and the suggested assignee is the pull request's author |
+| TBD7 editing the ticket | The tester can edit title, likely cause, steps and priority. Priority starts from the risk label |
 | TBD8 one command run | Not built. Run Now is the only way |
 | TBD13 marking a label wrong | A tester can mark a label wrong and say which label was expected. The label stays (it comes from rules); the remark is saved to QA Memory (Req 8.1) and shown with later labels of the same module |
 | TBD15 memory entries | A tester can remove a wrong entry. Entries are kept until then |

@@ -12,14 +12,16 @@ MAX_ATTEMPTS = max(1, int(os.getenv("AGENT_MAX_ATTEMPTS", "3")))  # TBD3, the sa
 
 
 async def supervise(agent: str, work: Callable[[str | None], Awaitable], check: Callable[[object], list[str]],
-                    pr_id: str | None = None, attempts: int = MAX_ATTEMPTS):
-    """Runs work(feedback) until check(answer) finds no problems.
+                    pr_id: str | None = None, attempts: int = MAX_ATTEMPTS, stop_on: tuple[type[Exception], ...] = ()):
+    """Runs work(feedback) until check(answer) finds no problems. An error listed in stop_on is raised at once.
     Returns (answer, attempts used, problems). answer is None when the Manager could not accept any attempt."""
     feedback, problems = None, ["the worker produced nothing"]
     for n in range(1, attempts + 1):
         try:
             answer = await work(feedback)
             problems = check(answer)
+        except stop_on:
+            raise
         except Exception as exc:  # a model that is down, or an answer that is not JSON
             answer, problems = None, [f"{type(exc).__name__}: {str(exc)[:200]}"]
         trace("manager.validated", pr_id, agent=agent, attempt=n, accepted=not problems, problems=problems)

@@ -32,6 +32,22 @@ Version 2 adds QA Memory, Suggest a Fix, Regression Comparison and Risk Trends (
 | UC6 | Results and Evidence View | Screenshot, trace and logs of each failure in one place | Test Runs |
 | UC7 | Manual File to Jira | A ticket draft per real bug, filed only when the tester approves | Jira Tickets |
 
+## What is new (12 December 2026)
+
+| Area | What changed |
+|---|---|
+| Risk scoring | A change of only comments, blank lines or spacing no longer counts as sensitive. Sensitive words in page text (HTML, CSS) give Medium at most. Real login and payment changes are still High. |
+| Risk Analysis | A search bar. The screen shows High, Medium or Low with the reasons, without the number. The rules still use the score in the backend. |
+| Run Now | The Test Runs screen no longer piles up requests on a slow database, so the status keeps moving. If a run is already going, the message names it and opens Test Runs. |
+| Test Runs | Search, and filters for risk level, dates, and newest or oldest first. They work on every run, not only the ones on the screen. |
+| Speed | A missing button fails after 10 seconds, up to 4 spec files run at the same time, and a run that reaches the time limit is not repeated. Our 11 sample specs went from 293 to 120 seconds. |
+| Test Library | Search for specs and for Postman requests. |
+| Integrations | The repository list holds every repository you administer, not only the first 100, and says "No repository found". |
+| Jira tickets | The suggested assignee is gone from the ticket screen and from the Jira text. |
+
+A pull request that was already analysed keeps its old label until you press **Analyse now** on it again.
+The two speed settings, `ACTION_TIMEOUT_MS` and `TEST_WORKERS`, are in `.env.example`.
+
 ## How it works
 
 ```text
@@ -98,7 +114,7 @@ The demo steps are in section 11 of [samples/test-data/README.md](samples/test-d
 cd tests\e2e; npx playwright test --project=qa; npx playwright test --project=inputs
 ```
 
-505 Python tests pass. The browser suites give 157 passed and 1 skipped on purpose. 54 inputs are checked.
+519 Python tests pass. The browser suites give 157 passed and 1 skipped on purpose. 54 inputs are checked.
 Python tests use their own test database and refuse to start any other way, so the real database is never touched.
 
 ## Folders
@@ -118,8 +134,8 @@ Python tests use their own test database and refuse to start any other way, so t
 - The risk rules were measured on 30 examples the team wrote (26 correct). Accuracy on real projects is not measured.
 - There is no one command way to start a run. Run Now is the only way.
 - Checking uploaded test code by its text cannot catch every trick, so each run is also isolated.
+- A test that cannot find a button is sorted as a real bug, also when the button was only renamed. Check the draft before you approve it.
 
----here----
 ## Running locally on Windows (PowerShell)
 
 ### 1. One-time setup
@@ -138,7 +154,13 @@ py -V:Astral/CPython3.12.16 -m venv .venv
 
 # Install dependencies
 pip install -r requirements.txt
+
+# Build the dashboard, and install the tools that run your tests
+cd frontend; npm install; npm run build; cd ..
+cd runner; npm install; npx playwright install chromium; cd ..
 ```
+
+Copy `.env.example` to `.env` and fill it in.
 
 ### 2. Start the backend (Terminal 1, port 8000)
 

@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     agent_max_attempts: int = 3          # TBD3: how often the Manager sends work back before a person must look
     run_timeout_seconds: int = 600       # a whole run (Playwright and Newman together) is stopped after this
     test_timeout_ms: int = 30_000        # one Playwright test
+    action_timeout_ms: int = 10_000      # one click or typing inside a test, so a missing button fails soon
+    test_workers: int = 4                # spec files run at the same time, never more than the server has processors
     staging_probe_seconds: float = 8     # the "is it on staging" check of one address
     max_runs_per_hour: int = 20          # per account, so nobody can keep the server busy running tests
     runner_dir: str = "runner"           # holds node_modules with @playwright/test and newman (npm install there)

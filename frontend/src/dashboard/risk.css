@@ -46,9 +46,7 @@
   .rpr-title b{color:#6b7280;font-weight:600;margin-right:5px;}
   .rpr-meta{margin-top:2px;font-size:11.5px;color:#6b7280;}
   .rpr-meta code{font-family:'JetBrains Mono',monospace;font-size:10.5px;}
-  .risk-grid td.rscore{width:64px;text-align:center;font:600 13px 'JetBrains Mono',monospace;color:#c7c9d6;}
   .risk-grid td.ract{width:110px;text-align:right;}
-  .risk-grid th.rscore{text-align:center;}
   .risk-grid th.ract{text-align:right;}
   .risk-row{cursor:pointer;}
   .risk-row.open td{background:hsl(var(--accent)/.07);}
@@ -80,12 +78,12 @@
     .risk-grid td.ract{width:auto;}
   }
   /* Phones: pull request, risk and state only, so the list and an opened row fit the screen
-     instead of scrolling sideways. The score is still in the opened row's "Why this label". */
+     instead of scrolling sideways. */
   @media (max-width:560px){
     table.risk-grid{min-width:0;}
     .risk-grid td,.rdetail-in{overflow-wrap:anywhere;}  /* a long word or title wraps instead of widening the table */
     .risk-grid .rpr-title{white-space:normal;}
-    .risk-grid .rscore,.risk-grid .ract{display:none;}
+    .risk-grid .ract{display:none;}
     .rmeta .chip{max-width:100%;white-space:normal;overflow-wrap:anywhere;}
   }
 
@@ -123,7 +121,7 @@
   :root[data-theme="light"] .risk-stat.low .risk-stat-value,:root[data-theme="light"] .rbadge.low,:root[data-theme="light"] .rstate.scored{color:#15803D;}
   :root[data-theme="light"] .rstate.running,:root[data-theme="light"] .rstate.queued,:root[data-theme="light"] .rareas li span{color:#4B3FC4;}
   :root[data-theme="light"] .rpr-title{color:#0B0B14;}
-  :root[data-theme="light"] .risk-grid td.rscore,:root[data-theme="light"] .rfactors li,:root[data-theme="light"] .rareas li,:root[data-theme="light"] .live-steps li{color:#33334A;}
+  :root[data-theme="light"] .rfactors li,:root[data-theme="light"] .rareas li,:root[data-theme="light"] .live-steps li{color:#33334A;}
   :root[data-theme="light"] .rreason{color:#2A2A3A;}
   :root[data-theme="light"] .rerr{color:#8F1D1D;}
   :root[data-theme="light"] .risk-ask input{color:#0B0B14;background:#fff;}

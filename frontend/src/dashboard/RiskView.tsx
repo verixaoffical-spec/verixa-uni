@@ -1,8 +1,8 @@
 /* Risk Analysis — Deliverable 2.
  *
  * Shows what the Analysis Agent produced for every pull request on the connected repository:
- * the rule-based risk label and score, the rule trace that justifies it, the agent's reasoning
- * and its suggested test areas.
+ * the rule-based risk label, the rule trace that justifies it, the agent's reasoning and its
+ * suggested test areas. The score behind the label stays in the backend and is not shown here.
  *
  * Nothing on this screen is invented. Every value is read from /api/analysis/pull-requests, which
  * reads the risk_assessments rows the agent wrote. A pull request that has not been scored yet
@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, openLive, qa, type Assessment, type LiveEvent, type RiskFeed, type RiskLabel } from './api';
 import { icons } from './icons';
 import { Chip, hookLabel, type HookState, type Link } from './connection';
+import SearchBar, { found } from './SearchBar';
 import { useToast } from './Toast';
 
 interface Props {
@@ -126,11 +127,22 @@ function StateBadge({ state }: { state: Assessment['state'] }) {
   );
 }
 
+// The score and its points are for the rules, not for the screen. These two take them out of the saved explanations.
+const withoutPoints = (factor: string) => factor
+  .replace(/ \(\d+ pts\)/g, '')
+  .replace('counted as 0 pts, ', '')
+  .replace(/^score \d+ gives (\w+), raised to/, 'result: $1, raised to')
+  .replace(/^score \d+ gives /, 'result: ');
+
+const withoutScore = (text: string) => text.split(/(?<=[.!?])\s+/)
+  .filter(sentence => !/\b(scor(e|ed|es|ing)|points?|pts)\b/i.test(sentence) || !/\d/.test(sentence)).join(' ');
+
 function Detail({ row }: { row: Assessment }) {
+  const reasoning = withoutScore(row.reasoning ?? ''), concern = withoutScore(row.concern ?? '');
   const raised = row.base_label && row.risk_label && row.base_label !== row.risk_label;
   return (
     <tr>
-      <td className="rdetail" colSpan={6}>
+      <td className="rdetail" colSpan={5}>
         <div className="rdetail-in">
           {!!row.errors.length && (
             <div className="rerr">
@@ -144,22 +156,22 @@ function Detail({ row }: { row: Assessment }) {
             <div>
               <h4>Why this label</h4>
               <ul className="rfactors">
-                {row.risk_factors.map((factor, i) => <li key={i}>{factor}</li>)}
+                {row.risk_factors.map((factor, i) => <li key={i}>{withoutPoints(factor)}</li>)}
               </ul>
             </div>
           )}
 
-          {row.reasoning && (
+          {reasoning && (
             <div>
               <h4>Agent reasoning</h4>
-              <p className="rreason">{row.reasoning}</p>
+              <p className="rreason">{reasoning}</p>
             </div>
           )}
 
-          {row.concern && (
+          {concern && (
             <div className="rconcern" role="note">
               <h4>The agent questions this label</h4>
-              <p>{row.concern}</p>
+              <p>{concern}</p>
               <p className="rconcern-note">The label comes from the rules and has not been changed. Check this before relying on it.</p>
             </div>
           )}
@@ -201,6 +213,7 @@ export default function RiskView({ hidden, link, hook, staging, onGoConnect, onR
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [prNumber, setPrNumber] = useState('');
+  const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [starting, setStarting] = useState<number | null>(null);
 
@@ -216,7 +229,8 @@ export default function RiskView({ hidden, link, hook, staging, onGoConnect, onR
       toast(`Run #${run.id} started for PR #${row.pr_number}`);
       onRunStarted(run.id);
     } catch (err) {
-      toast((err instanceof ApiError ? err.message : 'The run could not be started').slice(0, 200));
+      const text = (err instanceof ApiError ? err.message : 'The run could not be started').slice(0, 200);
+      toast(text, /already in progress/.test(text) ? { label: 'Open Test Runs', run: () => { location.hash = '#runs'; } } : undefined);
     } finally {
       setStarting(null);
     }
@@ -315,6 +329,7 @@ export default function RiskView({ hidden, link, hook, staging, onGoConnect, onR
   // High risk first, then newest (Req 3.7). The server sends newest first, and sort keeps that order within a label.
   const RANK: Record<string, number> = { High: 0, Medium: 1, Low: 2 };
   const items = [...(feed?.items ?? [])].sort((a, b) => (RANK[a.risk_label ?? ''] ?? 3) - (RANK[b.risk_label ?? ''] ?? 3));
+  const shown = items.filter(r => found(search, `#${r.pr_number}`, r.title, r.author, r.module, r.risk_label && `${r.risk_label} risk`));
   const counts = feed?.counts ?? {};
   const tiles: { key: RiskLabel | 'total'; cls: string; label: string; icon: typeof icons.bolt; sub: string }[] = [
     { key: 'total', cls: '', label: 'Pull requests', icon: icons.pullRequests, sub: 'seen by the agent' },
@@ -380,6 +395,13 @@ export default function RiskView({ hidden, link, hook, staging, onGoConnect, onR
           )}
 
           <LivePanel runs={liveRuns} onClose={pr => setLiveRuns(runs => runs.filter(r => r.pr !== pr))} />
+
+          {!!items.length && (
+            <div className="qtools">
+              <SearchBar label="Search pull requests" placeholder="Search by number, title, author, module or risk" value={search} onChange={setSearch} />
+              {search.trim() && <span className="qmuted" role="status">{shown.length} of {items.length} shown</span>}
+            </div>
+          )}
         </div>
 
         {!feed ? (
@@ -389,6 +411,8 @@ export default function RiskView({ hidden, link, hook, staging, onGoConnect, onR
             <b>No pull requests analysed yet</b>
             Open or push to a pull request on {link.repo}, or enter its number above and press Analyse now.
           </div>
+        ) : !shown.length ? (
+          <div className="empty"><b>No pull request found</b>Nothing matches "{search.trim()}".</div>
         ) : (
           <div className="tablewrap">
             <table className="grid risk-grid">
@@ -396,13 +420,12 @@ export default function RiskView({ hidden, link, hook, staging, onGoConnect, onR
                 <tr>
                   <th>Pull request</th>
                   <th>Risk</th>
-                  <th className="rscore">Score</th>
                   <th>State</th>
                   <th className="ract">Analysed</th>
                   <th className="ract">Tests</th>
                 </tr>
               </thead>
-              {items.map(row => (
+              {shown.map(row => (
                 <tbody key={row.id}>
                   <tr className={'risk-row' + (open === row.id ? ' open' : '')}
                       onClick={() => setOpen(open === row.id ? null : row.id)}
@@ -424,7 +447,6 @@ export default function RiskView({ hidden, link, hook, staging, onGoConnect, onR
                       </div>
                     </td>
                     <td><RiskBadge label={row.risk_label} /></td>
-                    <td className="rscore">{row.score ?? '—'}</td>
                     <td><StateBadge state={row.state} /></td>
                     <td className="ract"><span className="muted">{ago(row.updated_at)}</span></td>
                     <td className="ract">

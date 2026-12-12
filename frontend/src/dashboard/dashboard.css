@@ -401,6 +401,14 @@
   :root[data-theme="light"] .acct-item:hover,:root[data-theme="light"] .acct-item:focus-visible{background:rgba(15,15,40,.05);color:#0B0B14;}
   :root[data-theme="light"] .acct-item.danger:hover,:root[data-theme="light"] .acct-item.danger:focus-visible{color:#C43D3D;}
 
+  /* Search box above a list (SearchBar.tsx) */
+  .search{position:relative;flex:1 1 260px;max-width:460px;}
+  .search svg{position:absolute;left:11px;top:50%;width:15px;height:15px;transform:translateY(-50%);fill:none;stroke:#8b8b99;stroke-width:2;pointer-events:none;}
+  .search input{width:100%;font:inherit;font-size:13.5px;color:inherit;background:#08080a;border:1px solid hsl(var(--border));border-radius:9px;padding:8px 12px 8px 34px;}
+  .search input:focus{outline:none;border-color:hsl(var(--accent)/.7);box-shadow:0 0 0 3px hsl(var(--accent)/.18);}
+  .search input::placeholder{color:#8b8b99;}
+  :root[data-theme="light"] .search input{background:#fff;}
+
   /* Searchable picker (SearchPick.tsx): an input that filters a list, for accounts with many repositories */
   .pick{position:relative;}
   .pick>label{display:block;font-size:12.5px;color:hsl(var(--muted-foreground));}

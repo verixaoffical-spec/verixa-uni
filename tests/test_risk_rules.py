@@ -96,6 +96,38 @@ class SensitivityTests(unittest.TestCase):
         patch = "@@ -1 +1 @@\n+const token = jwt.sign(password);\n"
         self.assertEqual(sensitivity([f("tests/auth.spec.ts", patch=patch)])["level"], "none")
 
+    def test_comment_blank_and_spacing_only_changes_are_not_sensitive(self):
+        for name, path, patch in (
+            ("a comment in a payment file", "src/pricing/plans.py", "@@ -3,2 +3,4 @@\n a = 1\n+\n+# the password token\n b = 2"),
+            ("a comment in JavaScript", "src/auth/login.js", "@@ -1 +1,2 @@\n+  // checks the session token\n x()"),
+            ("a comment reworded", "src/auth/login.py", "@@ -1 +1 @@\n-# old words\n+# new words"),
+            ("spaces at the end", "src/auth/login.js", "@@ -1 +1 @@\n-check(user);\n+  check(user);  "),
+            ("a final newline", "src/auth/login.py", "@@ -1 +1 @@\n-x = 1\n\\ No newline at end of file\n+x = 1"),
+            ("a comment in a user file", "src/profile/profile.py", "@@ -1 +1,2 @@\n+# note"),
+        ):
+            with self.subTest(name):
+                self.assertEqual(sensitivity([f(path, patch=patch)])["level"], "none")
+
+    def test_small_changes_that_do_something_stay_high(self):
+        for name, path, patch in (
+            ("one code line next to a comment", "src/auth/login.py", "@@ -1 +1,2 @@\n+# note\n+return True"),
+            ("a check commented out", "src/auth/login.py", "@@ -1 +1 @@\n-check_access(user)\n+# check_access(user)"),
+            ("indentation in Python", "src/auth/login.py", "@@ -1 +1 @@\n-    return token\n+return token"),
+            ("a line moved past other code", "src/auth/login.js", "@@ -1,3 +1,3 @@\n-check(user);\n remove(user);\n+check(user);"),
+            ("two lines swapped", "src/auth/login.js", "@@ -1,2 +1,2 @@\n-a();\n-b();\n+b();\n+a();"),
+            ("a value changed", "src/pricing/plans.py", "@@ -1 +1 @@\n-PRICE = 10\n+PRICE = 100"),
+            ("a block comment opened around code", "src/auth/login.js", "@@ -1 +1,2 @@\n+/*\n check(user);"),
+            ("a file type without known comments", "db/payment.sql", "@@ -1 +1 @@\n+-- note"),
+            ("no patch, so the change is unknown", "src/auth/login.py", None),
+        ):
+            with self.subTest(name):
+                self.assertEqual(sensitivity([f(path, patch=patch)])["level"], "high")
+
+    def test_words_in_a_web_page_are_medium_but_a_sensitive_page_is_high(self):
+        patch = "@@ -1 +1 @@\n+<a href='/signin'>Login</a> <b>Pricing</b> password"
+        self.assertEqual(sensitivity([f("public/index.html", patch=patch)])["level"], "medium")
+        self.assertEqual(sensitivity([f("public/login.html", patch=patch)])["level"], "high")
+
     def test_nothing_changed_is_not_sensitive(self):
         self.assertEqual(sensitivity([]), {"level": "none", "reasons": []})
 

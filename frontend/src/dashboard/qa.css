@@ -10,6 +10,13 @@
   .qtag.info{color:#9D93F0;background:hsl(var(--accent)/.1);border-color:hsl(var(--accent)/.3);}
   .qtag.muted{color:hsl(var(--muted-foreground));background:var(--soft);border-color:var(--hair);}
 
+  /* search and filters above a list */
+  .qtools{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:18px;}
+  .qtools .qmuted{align-self:center;}
+  .qtools label.field{flex:0 1 150px;}
+  .qtools input[type="date"]{display:block;width:100%;margin-top:5px;font:inherit;color:hsl(var(--foreground));color-scheme:dark;background:#08080a;border:1px solid hsl(var(--border));border-radius:9px;padding:8px 10px;}
+  :root[data-theme="light"] .qtools input[type="date"]{background:#fff;color-scheme:light;}
+
   /* run list and detail */
   .qtable{max-height:none;border:1px solid var(--hair);border-radius:12px;margin-top:12px;}
   .qtable .grid td{padding:8px 12px;height:auto;}
@@ -61,7 +68,6 @@
   .qticket input,.qticket textarea,.connect input{display:block;width:100%;margin-top:5px;background:#08080a;border:1px solid hsl(var(--border));border-radius:9px;padding:8px 11px;color:hsl(var(--foreground));font:inherit;resize:vertical;}
   .qticket input:disabled,.qticket textarea:disabled,.qticket select:disabled{opacity:.7;}
   .qrow{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
-  .qvalue{margin-top:5px;padding:9px 12px;border:1px solid var(--hair);border-radius:9px;color:hsl(var(--foreground));}
   .qactions{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;}
   .qactions .qmuted{margin-right:auto;}
   .qmem{list-style:disc inside;font-size:12.5px;}

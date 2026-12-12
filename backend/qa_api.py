@@ -4,12 +4,13 @@ trends and QA Memory.
 Every route needs an account and only ever sees the account's own project: an id that belongs to somebody else
 answers 404, never 403, so ids cannot be probed. Every change also checks the Origin header (no cross site requests).
 """
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import String, cast, func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -102,17 +103,39 @@ def run_now(body: RunIn, request: Request, background: BackgroundTasks, user: Us
     return qa.run_json(db, run)
 
 
+def _utc(at: datetime) -> datetime:
+    try:
+        return at.astimezone(timezone.utc) if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    except OverflowError:
+        raise HTTPException(422, "That date is out of range")
+
+
 @router.get("/runs")
 def list_runs(pr_number: int | None = Query(None, ge=1, le=MAX_INT), limit: int = Query(50, ge=1, le=200),
+              risk: Literal["High", "Medium", "Low"] | None = None, order: Literal["newest", "oldest"] = "newest",
+              started_from: datetime | None = None, started_before: datetime | None = None, q: str = Query("", max_length=100),
               user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The project's runs. The filters work on every run, not only on the ones the screen already shows.
+    `total` is how many runs match, which can be more than `limit`."""
     project = project_of(db, user)
     if not project:
-        return {"items": [], "staging_url": None}
-    query = select(TestRun).where(TestRun.project_id == project.id)
+        return {"items": [], "total": 0, "staging_url": None}
+    wanted = [TestRun.project_id == project.id]
     if pr_number:
-        query = query.where(TestRun.pr_number == pr_number)
-    runs = db.scalars(query.order_by(TestRun.id.desc()).limit(limit)).all()
-    return {"items": [qa.run_json(db, r) for r in runs], "staging_url": project.staging_url}
+        wanted.append(TestRun.pr_number == pr_number)
+    if risk:
+        wanted.append(TestRun.risk_label == risk)
+    if started_from:
+        wanted.append(TestRun.started_at >= _utc(started_from))
+    if started_before:
+        wanted.append(TestRun.started_at < _utc(started_before))
+    text = func.lower("run #" + cast(TestRun.id, String) + " pr #" + cast(TestRun.pr_number, String) + " "
+                      + func.coalesce(TestRun.module, "") + " " + func.coalesce(TestRun.risk_label, "") + " risk")
+    wanted += [text.contains(word, autoescape=True) for word in q.replace("\x00", "").lower().split()]
+    by = (TestRun.started_at.asc(), TestRun.id.asc()) if order == "oldest" else (TestRun.started_at.desc(), TestRun.id.desc())
+    runs = db.scalars(select(TestRun).where(*wanted).order_by(*by).limit(limit)).all()
+    total = len(runs) if len(runs) < limit else db.scalar(select(func.count()).select_from(TestRun).where(*wanted))
+    return {"items": qa.runs_json(db, runs), "total": total, "staging_url": project.staging_url}
 
 
 @router.get("/runs/{run_id}")
