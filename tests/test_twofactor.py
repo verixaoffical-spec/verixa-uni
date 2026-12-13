@@ -361,6 +361,27 @@ class GitHubTests(AppTestCase):
         with mock.patch("backend.auth.github_exchange", return_value=({"access_token": "gh-token"}, me)):
             return client.get(f"/auth/github/callback?code=x&state={state}")
 
+    def test_two_tabs_can_both_sign_in_and_a_code_works_once(self):
+        """Req 1.2: a double click or an extra tab must not break the sign in."""
+        first, second = (up.parse_qs(up.urlsplit(self.client.get("/auth/github").headers["location"]).query)["state"][0] for _ in range(2))
+        me = {"id": 4242, "login": "ada-gh", "name": "Ada"}
+        with mock.patch("backend.auth.github_exchange", return_value=({"access_token": "gh-token"}, me)) as exchange:
+            for state in (first, second, first):
+                answer = self.client.get(f"/auth/github/callback?code=x&state={state}").headers["location"]
+                self.assertNotIn("error=", answer)
+            self.assertEqual(exchange.call_count, 1)  # the later tabs only open the dashboard
+            answer = self.new_client().get(f"/auth/github/callback?code=x&state={second}").headers["location"]
+            self.assertIn("error=Sign%20in%20expired", answer)  # another browser was never given this code
+            self.assertEqual(exchange.call_count, 1)
+
+    def test_tabs_opened_before_the_sign_in_each_have_their_own_code(self):
+        first = up.parse_qs(up.urlsplit(self.client.get("/auth/github").headers["location"]).query)["state"][0]
+        self.client.get("/auth/github")  # a second tab
+        with mock.patch("backend.auth.github_exchange", return_value=({"access_token": "gh-token"}, {"id": 4242, "login": "ada-gh"})) as exchange:
+            answer = self.client.get(f"/auth/github/callback?code=x&state={first}").headers["location"]
+        self.assertNotIn("error=", answer)
+        self.assertEqual(exchange.call_count, 1)
+
     def test_github_sign_in_asks_for_the_code(self):
         secret, _ = self.turn_on()
         with SessionLocal() as db:

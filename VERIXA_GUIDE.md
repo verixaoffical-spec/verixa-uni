@@ -101,7 +101,7 @@ Think of a small office. Three workers each do one job, and a manager checks eve
 |---|---|---|---|
 | **Analysis Agent** | Rates a pull request | The explanation and suggested test areas | The risk label and score |
 | **Test Agent** | Picks, runs and sorts tests, and drafts tests for gaps | The code of a drafted test | Which tests run, and what is a real bug |
-| **Report Agent** | Explains a real bug and drafts the ticket | The likely cause, the steps, and in V2 a suggested fix | Priority, and what reaches Jira |
+| **Report Agent** | Explains a real bug and drafts the ticket | The likely cause, the steps, and in V2 a suggested fix | Priority, the suggested assignee, and what reaches Jira |
 | **Manager** | Checks every answer | Nothing | Accept, send back with the reason, or stop after 3 tries |
 
 Two ideas explain most of the design:
@@ -180,7 +180,8 @@ Two ideas explain most of the design:
 ### UC7 Manual File to Jira
 
 - **What happens:** for every real bug the Report Agent writes a ticket draft: a title, the likely cause in plain
-  words, steps to reproduce, and a priority (from the risk label).
+  words, steps to reproduce, a priority (from the risk label) and a suggested assignee (the pull request's author).
+  It is only a suggestion: the tester can keep the name, type another one or clear it.
 - **What the tester does:** reads it, edits it if needed, and presses **Approve and file in Jira**, or rejects it.
 - **Rules:** nothing goes to Jira without that press. The Manager refuses a draft that does not talk about the
   failing test, that contains a secret, or that says "this is not a bug". Keys, tokens and passwords are removed

@@ -118,9 +118,12 @@ export function TicketEditor({ ticket, onChange }: { ticket: Ticket; onChange: (
   const [cause, setCause] = useState(ticket.root_cause);
   const [steps, setSteps] = useState(ticket.steps.join('\n'));
   const [priority, setPriority] = useState(ticket.priority);
+  const [assignee, setAssignee] = useState(ticket.assignee ?? '');
   const [busy, setBusy] = useState<'' | 'save' | 'file' | 'reject'>('');
   const open = ticket.status === 'Drafted';
-  const dirty = title !== ticket.title || cause !== ticket.root_cause || steps !== ticket.steps.join('\n') || priority !== ticket.priority;
+  const dirty = title !== ticket.title || cause !== ticket.root_cause || steps !== ticket.steps.join('\n') || priority !== ticket.priority
+    || assignee.trim() !== (ticket.assignee ?? '');
+  const suggested = ticket.suggested_assignee;
   const stepList = steps.split('\n').map(s => s.trim()).filter(Boolean);
   const problem = title.trim().length < 5 ? 'The title needs at least 5 characters'
     : cause.trim().length < 10 ? 'Describe the likely cause in at least 10 characters'
@@ -133,7 +136,7 @@ export function TicketEditor({ ticket, onChange }: { ticket: Ticket; onChange: (
     setBusy(kind);
     try {
       let next = ticket;
-      if (kind !== 'reject' && dirty) next = await qa.editTicket(ticket.id, { title: title.trim(), root_cause: cause.trim(), steps: stepList, priority });
+      if (kind !== 'reject' && dirty) next = await qa.editTicket(ticket.id, { title: title.trim(), root_cause: cause.trim(), steps: stepList, priority, assignee: assignee.trim() });
       if (kind === 'file') next = await qa.fileTicket(ticket.id);
       if (kind === 'reject') next = await qa.rejectTicket(ticket.id);
       onChange(next);
@@ -170,6 +173,17 @@ export function TicketEditor({ ticket, onChange }: { ticket: Ticket; onChange: (
           <option>High</option><option>Medium</option><option>Low</option>
         </select>
       </label>
+      <label className="field">Assignee
+        <input value={assignee} onChange={e => setAssignee(e.target.value)} maxLength={100} placeholder="Nobody yet"
+               aria-describedby={`who${ticket.id}`} disabled={!open || !!busy} />
+      </label>
+      <p className="qmuted" id={`who${ticket.id}`}>
+        {suggested ? <>Verixa suggests <b>{suggested}</b>, who wrote this pull request. </> : 'Verixa has no suggestion for this ticket. '}
+        {open && 'You decide: type another name, or leave it empty. '}
+        {open && suggested && assignee.trim() !== suggested &&
+          <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => setAssignee(suggested)}>Use suggestion</button>}
+        {open && 'The name is written in the ticket text. Set the person in Jira itself after filing.'}
+      </p>
       {open && (
         <div className="qactions">
           {problem && <span className="qmuted">{problem}</span>}

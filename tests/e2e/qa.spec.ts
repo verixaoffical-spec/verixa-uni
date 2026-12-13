@@ -105,10 +105,19 @@ test('UC7 a ticket is checked, edited and filed only when approved', async () =>
   await expect(file).toBeDisabled();
   await title.fill('Cart total doubles the price');
   await ticket.getByLabel('Priority').selectOption('High');
+  const assignee = ticket.getByLabel('Assignee');                        // Verixa suggests, the tester decides
+  const suggested = await assignee.inputValue();
+  expect(suggested).not.toBe('');
+  await expect(ticket).toContainText(`Verixa suggests ${suggested}`);
+  await assignee.fill('Sara Khan');
+  await ticket.getByRole('button', { name: 'Use suggestion' }).click();
+  await expect(assignee).toHaveValue(suggested);
+  await assignee.fill('Sara Khan');
   await file.click();
   await expect(toast(page)).toContainText(/Filed in Jira as QA-\d+/);
   await expect(ticket.getByRole('link', { name: /Open QA-\d+ in Jira/ })).toHaveAttribute('href', /demo\.atlassian\.net\/browse\/QA-/);
   await expect(ticket.getByLabel('Title')).toBeDisabled();               // a filed ticket cannot change
+  await expect(assignee).toHaveValue('Sara Khan');
 });
 
 test('UC5 a drafted test is approved into the Test Library', async () => {

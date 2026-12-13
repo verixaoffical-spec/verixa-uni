@@ -30,13 +30,15 @@ def _adf(blocks: list[tuple[str, str]]) -> dict:
     return {"type": "doc", "version": 1, "content": content}
 
 
-def describe(ticket, test_title: str, error: str, pr: str, risk: str | None) -> dict:
+def describe(ticket, test_title: str, error: str, pr: str, risk: str | None, suggested: str | None = None) -> dict:
+    who = "suggested by Verixa: the pull request's author" if ticket.assignee == suggested else "chosen by the tester"
     steps = "\n".join(f"{i}. {s}" for i, s in enumerate(ticket.steps.splitlines(), 1) if s.strip())
     return _adf([
         ("paragraph", f"Found by Verixa while testing {pr} (risk {risk or 'not scored'}). Failing test: {test_title}"),
         ("heading", "Likely cause"), ("paragraph", ticket.root_cause),
         ("heading", "Steps to reproduce"), ("paragraph", steps),
         ("heading", "Error"), ("code", error[:5000]),
+        ("heading", "Assignee"), ("paragraph", f"{ticket.assignee} ({who})" if ticket.assignee else "Not assigned"),
         ("paragraph", "Secrets such as keys, tokens and passwords were removed from this text and the attached logs. "
                       "The browser trace is kept in Verixa and not attached, because it records everything the browser sent."),
     ])

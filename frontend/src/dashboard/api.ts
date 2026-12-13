@@ -243,6 +243,8 @@ export interface Ticket {
   steps: string[];
   root_cause: string;
   priority: 'High' | 'Medium' | 'Low';
+  assignee: string | null;            // who the tester wants; starts as the suggestion
+  suggested_assignee: string | null;  // what Verixa suggested: the pull request's author
   status: 'Drafted' | 'Filed' | 'Rejected';
   flagged: boolean;
   jira_key: string | null;
@@ -281,7 +283,7 @@ export const qa = {
   evidenceUrl: (id: number) => `/api/evidence/${id}`,
   decideDraft: (id: number, approve: boolean) => request<Draft>(`/api/drafts/${id}/decision`, { approve }),
   tickets: () => request<{ items: Ticket[] }>('/api/tickets'),
-  editTicket: (id: number, body: Pick<Ticket, 'title' | 'root_cause' | 'steps' | 'priority'>) => request<Ticket>(`/api/tickets/${id}`, body),
+  editTicket: (id: number, body: Pick<Ticket, 'title' | 'root_cause' | 'steps' | 'priority' | 'assignee'>) => request<Ticket>(`/api/tickets/${id}`, body),
   fileTicket: (id: number) => request<Ticket>(`/api/tickets/${id}/file`, {}),
   rejectTicket: (id: number) => request<Ticket>(`/api/tickets/${id}/reject`, {}),
 };

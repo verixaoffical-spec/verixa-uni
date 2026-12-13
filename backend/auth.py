@@ -153,8 +153,9 @@ def logout(request: Request, db: Session = Depends(get_db)):
 # ---------- GitHub and Atlassian ----------
 
 def _begin(request: Request, authorize_url) -> RedirectResponse:
+    """Each attempt gets its own one time code. The last few are kept, so a second tab does not break the first (Req 1.2)."""
     state = secrets.token_urlsafe(24)
-    request.session["oauth_state"] = state
+    request.session["oauth_states"] = [*request.session.get("oauth_states", []), state][-5:]
     return RedirectResponse(authorize_url(state))
 
 
@@ -164,7 +165,12 @@ def _fail(request: Request, message: str) -> RedirectResponse:
 
 
 def _state_ok(request: Request, state: str | None) -> bool:
-    return bool(state) and state == request.session.pop("oauth_state", None)
+    """True once for each code this browser was given."""
+    waiting = request.session.get("oauth_states", [])
+    if not state or state not in waiting:
+        return False
+    request.session["oauth_states"] = [s for s in waiting if s != state]
+    return True
 
 
 @router.get("/github")
@@ -205,6 +211,9 @@ def github_callback(request: Request, code: str | None = None, state: str | None
     if error or not code:
         return _fail(request, "GitHub sign in was cancelled")
     if not _state_ok(request, state):
+        user = signed_in_user(request, db)
+        if user and user.github_token:  # another tab already finished the sign in, so there is nothing left to do
+            return RedirectResponse(APP)
         return _fail(request, "Sign in expired. Please try again")
     try:
         tokens, me = github_exchange(code)

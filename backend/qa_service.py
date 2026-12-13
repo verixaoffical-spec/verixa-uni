@@ -92,7 +92,8 @@ def start_run(db: Session, user: User, project: Project, assessment: RiskAssessm
                   risk_label=assessment.risk_label, module=assessment.module, triggered_by=user.id,
                   staging_url=ex.clean_staging(project.staging_url), status="running", step="Starting",
                   selection=json.dumps({"modules": loads(assessment.modules_touched, []) or
-                                                   ([assessment.module] if assessment.module else [])}))
+                                                   ([assessment.module] if assessment.module else []),
+                                        "author": assessment.author}))
     db.add(run)
     db.flush()
     log_decision(db, user.id, project.id, "run_start", run.id, "approved")
@@ -257,6 +258,11 @@ def _save_results(run_id: int, folder, results: list[dict]) -> list[int]:
 
 # ---------- the Report Agent: ticket drafts (UC7) ----------
 
+def suggested_assignee(run: TestRun | None) -> str | None:
+    """Req 7.2: the person who wrote the change knows it best. Only a suggestion, the tester decides."""
+    return loads(run.selection, {}).get("author") if run else None
+
+
 async def draft_ticket(result_id: int, files: list[dict], explain: bool = True) -> bool:
     """Writes the draft for one real bug. Returns False when the Manager had to flag it for a person."""
     with SessionLocal() as db:
@@ -294,7 +300,7 @@ async def draft_ticket(result_id: int, files: list[dict], explain: bool = True) 
             root_cause=(answer or {}).get("likely_cause") or
                        "The Report Agent could not explain this failure, so read the error and logs before filing. "
                        f"Reason: {'; '.join(problems)[:300]}",
-            priority=PRIORITY.get(run.risk_label or "", "Medium"),
+            priority=PRIORITY.get(run.risk_label or "", "Medium"), assignee=suggested_assignee(run),
             flagged=answer is None,
             model_used=(answer or {}).get("model")))
         db.commit()
@@ -374,7 +380,8 @@ def file_ticket(db: Session, user: User, project: Project, ticket: DraftTicket) 
               if (p := ex.evidence_file(e.file_path))]
     try:
         key, url, problems = file_issue(db, user, project.jira_key, hide_secrets(ticket.title)[0],
-                                        describe(ticket, result.title, result.error_message or "", f"PR #{run.pr_number}", run.risk_label),
+                                        describe(ticket, result.title, result.error_message or "", f"PR #{run.pr_number}", run.risk_label,
+                                                 suggested_assignee(run)),
                                         ticket.priority, proofs)
     except HTTPException as exc:
         ticket.error = str(exc.detail)[:500]
@@ -443,8 +450,10 @@ def draft_json(d: TestDraft) -> dict:
 
 def ticket_json(db: Session, t: DraftTicket) -> dict:
     result = db.get(TestResult, t.result_id)
+    run = db.get(TestRun, result.run_id) if result else None
     return {"id": t.id, "result_id": t.result_id, "run_id": result.run_id if result else None,
             "test": result.title if result else None, "title": t.title, "steps": t.steps.splitlines(),
             "root_cause": t.root_cause, "priority": t.priority,
+            "assignee": t.assignee, "suggested_assignee": suggested_assignee(run),
             "status": t.status, "flagged": t.flagged, "jira_key": t.jira_key, "jira_url": t.jira_url, "error": t.error,
             "model_used": t.model_used, "created_at": _iso(t.created_at), "filed_at": _iso(t.filed_at)}

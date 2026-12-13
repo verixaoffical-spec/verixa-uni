@@ -124,7 +124,7 @@ class RunNowTests(QaTestCase):
         # Report Agent: one draft for the one real bug, nothing filed
         [ticket] = detail["tickets"]
         self.assertEqual((ticket["status"], ticket["priority"], ticket["flagged"]), ("Drafted", "Medium", False))
-        self.assertNotIn("assignee", ticket)
+        self.assertEqual((ticket["assignee"], ticket["suggested_assignee"]), ("octocat", "octocat"))
         self.assertEqual(ticket["root_cause"], EXPLAIN["likely_cause"])
         # Test Agent: cart is covered by cart.spec.ts, wishlist is not, so one draft
         [draft] = detail["drafts"]
@@ -463,6 +463,22 @@ class TicketTests(QaTestCase):
         saved = row(DraftTicket)
         self.assertEqual((saved.status, saved.jira_key), ("Drafted", None))
         self.assertIn("400", saved.error)
+
+    def test_the_assignee_is_a_suggestion_and_the_tester_decides(self):
+        """Req 7.2: Verixa suggests the author. The tester can keep, change or clear it, and Jira says who chose."""
+        edit = {"title": "Cart total doubles", "root_cause": "The price is added twice.", "steps": ["Open cart"], "priority": "High"}
+        ticket = self.ticket()
+        url = f"/api/tickets/{ticket['id']}"
+        self.assertEqual(self.client.post(url, json={**edit, "assignee": "x" * 101}).status_code, 422)
+        self.assertEqual(self.client.post(url, json=edit).json()["assignee"], "octocat")  # left out: no change
+        for typed, saved, in_jira in (("octocat", "octocat", "octocat (suggested by Verixa"), ("  Sara \n Khan ", "Sara Khan", "Sara Khan (chosen by the tester)"),
+                                      ("  ", None, "Not assigned")):
+            with self.subTest(typed=typed):
+                res = self.client.post(url, json={**edit, "assignee": typed}).json()
+                self.assertEqual((res["assignee"], res["suggested_assignee"]), (saved, "octocat"))
+                with mock.patch("backend.qa_service.file_issue", side_effect=HTTPException(502, "down")) as jira:
+                    self.client.post(url + "/file")
+                self.assertIn(in_jira, json.dumps(jira.call_args.args[4]))
 
     def test_reject_and_edit(self):
         ticket = self.ticket()

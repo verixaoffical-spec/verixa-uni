@@ -201,6 +201,7 @@ class TicketIn(BaseModel):
     root_cause: str = Field(min_length=10, max_length=5000)
     steps: list[str] = Field(min_length=1, max_length=20)
     priority: Literal["High", "Medium", "Low"]
+    assignee: str | None = Field(None, max_length=100)  # empty means nobody; left out means no change
 
 
 @router.get("/tickets")
@@ -225,6 +226,8 @@ def edit_ticket(body: TicketIn, request: Request, ticket_id: int = Id(), user: U
     if not steps or not body.title.strip() or not body.root_cause.strip():
         raise HTTPException(422, "Title, likely cause and at least one step are needed")
     ticket.title, ticket.root_cause, ticket.steps, ticket.priority = body.title.strip(), body.root_cause.strip(), "\n".join(steps), body.priority
+    if body.assignee is not None:
+        ticket.assignee = " ".join(body.assignee.split()) or None
     db.commit()
     return qa.ticket_json(db, ticket)
 

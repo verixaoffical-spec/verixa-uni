@@ -32,7 +32,26 @@ Version 2 adds QA Memory, Suggest a Fix, Regression Comparison and Risk Trends (
 | UC6 | Results and Evidence View | Screenshot, trace and logs of each failure in one place | Test Runs |
 | UC7 | Manual File to Jira | A ticket draft per real bug, filed only when the tester approves | Jira Tickets |
 
-## What is new (12 December 2026)
+## SRS checklist for FYP I
+
+Each requirement from Req 1.1 to Req 7.10 was compared with the code and its tests on 13 December 2026.
+
+| Use case | Requirements | Status | Main tests |
+|---|---|---|---|
+| UC1 Account and Project Setup | 1.1 to 1.10 | Built. Req 1.4 asks for up to 100 repositories; Verixa lists all of them | `tests/test_crud.py`, `tests/test_twofactor.py`, `tests/test_github_refresh.py` |
+| UC2 Test Library Upload | 2.1 to 2.14 | Built | `tests/test_validators.py`, `tests/test_library.py`, `tests/e2e/inputs.spec.ts` |
+| UC3 Pull Request Risk Scoring | 3.1 to 3.9 | Built | `tests/test_risk_rules.py`, `tests/test_analysis_integration.py`, `tests/e2e/agents.spec.ts` |
+| UC4 One Click Test Execution | 4.1 to 4.10 | Built. A run that reaches the whole time limit is not repeated; a single test that times out is (Req 4.7) | `tests/test_qa_flow.py`, `tests/test_qa_system.py`, `tests/e2e/qa.spec.ts` |
+| UC5 Coverage Gap Test Drafting | 5.1 to 5.7 | Built. Drafts are Playwright tests | `tests/test_qa_flow.py`, `tests/e2e/qa.spec.ts` |
+| UC6 Results and Evidence View | 6.1 to 6.7 | Built | `tests/test_qa_flow.py`, `tests/test_qa_system.py` |
+| UC7 Manual File to Jira | 7.1 to 7.10 | Built, with a suggested assignee the tester can change | `tests/test_qa_flow.py`, `tests/e2e/qa.spec.ts` |
+
+**One difference in section 5.4 (Reliability):** the SRS says a run can resume after a crash. In Verixa a run that was
+interrupted by a restart is marked failed, and the tester presses Run Now again.
+
+UC8 to UC11 are FYP II and are in the branch `verixa-fyp2`.
+
+## What is new (13 December 2026)
 
 | Area | What changed |
 |---|---|
@@ -43,7 +62,8 @@ Version 2 adds QA Memory, Suggest a Fix, Regression Comparison and Risk Trends (
 | Speed | A missing button fails after 10 seconds, up to 4 spec files run at the same time, and a run that reaches the time limit is not repeated. Our 11 sample specs went from 293 to 120 seconds. |
 | Test Library | Search for specs and for Postman requests. |
 | Integrations | The repository list holds every repository you administer, not only the first 100, and says "No repository found". |
-| Jira tickets | The suggested assignee is gone from the ticket screen and from the Jira text. |
+| Jira tickets | Verixa suggests an assignee, the author of the pull request. The tester can keep, change or clear the name, and the Jira text says who chose it. |
+| Log in and sign up | The cursor no longer jumps to the next box while you type. Signing in with GitHub from two tabs works, and an expired sign in shows the correct address to use. |
 
 A pull request that was already analysed keeps its old label until you press **Analyse now** on it again.
 The two speed settings, `ACTION_TIMEOUT_MS` and `TEST_WORKERS`, are in `.env.example`.
@@ -114,7 +134,7 @@ The demo steps are in section 11 of [samples/test-data/README.md](samples/test-d
 cd tests\e2e; npx playwright test --project=qa; npx playwright test --project=inputs
 ```
 
-519 Python tests pass. The browser suites give 157 passed and 1 skipped on purpose. 54 inputs are checked.
+522 Python tests pass. The browser suites give 157 passed and 1 skipped on purpose. 54 inputs are checked.
 Python tests use their own test database and refuse to start any other way, so the real database is never touched.
 
 ## Folders
