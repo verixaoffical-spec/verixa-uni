@@ -282,7 +282,7 @@ Folders: `backend/` (server), `agents/` (the agents), `frontend/` (dashboard), `
 
 | Level | What it means here | V1 | V2 |
 |---|---|---|---|
-| Unit | One function at a time: rules, report reading, checks | 519 Python tests in all | 518 Python tests in all |
+| Unit | One function at a time: rules, report reading, checks | 522 Python tests in all | 518 Python tests in all |
 | Integration | Every route through the real app and a test database | (in the count above) | (in the count above) |
 | System | Real Playwright and Newman against a staging app with bugs on purpose | pass | pass |
 | User acceptance | The whole loop in a real browser | 9 of 9 | 14 of 14 |
