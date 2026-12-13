@@ -108,7 +108,8 @@ export default function AuthPage() {
 
   useLayoutEffect(() => {
     if (cardRef.current) cardRef.current.inert = !ready;
-    if (ready) setTimeout(focusFirst, reduced ? 0 : 350);
+    // Leave the cursor alone if the person is already in a box, or the rest of their typing lands in the next one
+    if (ready) setTimeout(() => { if (!cardRef.current?.contains(document.activeElement)) focusFirst(); }, reduced ? 0 : 350);
   }, [ready]);
 
   useEffect(() => {
